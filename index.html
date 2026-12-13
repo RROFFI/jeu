@@ -246,6 +246,9 @@ div.opt.wrong{opacity:.6}
 .hostbar .lab{margin:0; flex:none; font-size:.72rem}
 .hostbar .btn{flex:1; padding:12px 14px}
 .hostbar .btn.ghost{flex:0 0 auto}
+#autobar{position:fixed; left:0; right:0; top:0; height:7px; z-index:8; background:transparent; pointer-events:none}
+#autobar i{display:block; height:100%; width:0; background:var(--pen); border-radius:0 4px 4px 0}
+#autobar.pz i{background:var(--ink2); opacity:.55}
 .toast{
   position:fixed; left:50%; bottom:96px; transform:translateX(-50%); z-index:9; max-width:min(92vw,460px);
   background:var(--edge); color:var(--paper); font-weight:700; padding:10px 16px; border-radius:12px; text-align:center;
@@ -420,6 +423,7 @@ body.tv #diag{left:auto; right:calc(var(--u)*2); bottom:calc(var(--u)*2); width:
 </div>
 <div id="hostbar" class="hostbar" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>
+<div id="autobar" hidden><i></i></div>
 <div id="diag" hidden></div>
 <div id="tvctl"><span class="tvhint" id="tvhint">Espace : suite · F : plein écran · Échap : quitter</span><button class="tvbtn" data-act="tvtheme">Clair / sombre</button><button class="tvbtn" data-act="diag">Diagnostic</button><button class="tvbtn" data-act="tvfs">Plein écran</button><button class="tvbtn" data-act="tv">Quitter l'écran TV</button></div>
 
@@ -437,6 +441,16 @@ const $ = (s, r) => (r || document).querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const JOIN_URL = 'https://claude.ai/artifact/Tyudhc6qayKFH6ESLHRVVP';
+/* Mode « site web » (GitHub Pages) : base Firebase Realtime Database, sans compte Claude pour les joueurs.
+   Renseigner l'adresse de la base ici (ou l'ajouter à l'adresse de la page avec ?db=...). */
+const WEB_DB = '';
+const WEB_ROOM = 'qsm9';
+const dbParam = () => { try { return new URLSearchParams(location.search).get('db') || ''; } catch (e) { return ''; } };
+const joinUrl = () => {
+  if (!S.webMode || !/^https?:/.test(location.protocol)) return JOIN_URL;
+  const d = dbParam();
+  return location.origin + location.pathname + (d ? '?db=' + encodeURIComponent(d) : '');
+};
 const fmt = n => String(n).replace('.', ',');
 const clone = o => JSON.parse(JSON.stringify(o));
 function rngFrom(seed){
@@ -522,7 +536,7 @@ const NOTES = ['', 'Aïe.', 'Bof.', 'Courage.', 'Honnête.', 'Moyen.', 'Pas mal.
 const unitFor = (d, v) => (v === 1 && d.unit1) ? d.unit1 : d.unit;
 
 function cfgOf(c){
-  const base = {enabled: ALL.filter(d => !d.off).map(d => d.id), custom: [], rounds: 12, sec: 20, votes: 3};
+  const base = {enabled: ALL.filter(d => !d.off).map(d => d.id), custom: [], rounds: 12, sec: 20, votes: 3, auto: 12};
   const x = Object.assign({}, c || {});
   if (x.v !== 2) delete x.enabled; /* anciens réglages de questions : on repart des nouveaux défauts */
   return Object.assign(base, x, {v: 2});
@@ -712,7 +726,7 @@ function buildQuiz(players, defs, opt){
     body.splice(Math.min(body.length, Math.round((j + 1) * (body.length + nv) / (nv + 1)) - 1), 0, vq);
   });
   const qs = body.map((q, i) => Object.assign(q, {i}));
-  return {gid:String(opt.seed), sec:opt.sec, names, qs, at:opt.seed};
+  return {gid:String(opt.seed), sec:opt.sec, auto:opt.auto|0, names, qs, at:opt.seed};
 }
 
 /* ================= scores ================= */
@@ -815,9 +829,88 @@ MemStore.prototype.getDoc = function(p){ return Promise.resolve(this.d.has(p) ? 
 MemStore.prototype.set = function(p, data){ this.d.set(p, clone(data)); setTimeout(() => this._notify(p), 0); return Promise.resolve(); };
 MemStore.prototype.del = function(p){ this.d.delete(p); setTimeout(() => this._notify(p), 0); return Promise.resolve(); };
 
+/* Base web : Firebase Realtime Database en REST + flux d'événements (EventSource), sans bibliothèque.
+   Chaque document est stocké comme une chaîne JSON : pas de tableaux transformés, pas de valeurs vides perdues. */
+const safeParse = v => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch (e) { return null; } };
+function RtdbStore(base, room){
+  this.kind = 'live'; this.u = base.replace(/\/+$/, '') + '/' + room; this.T = {}; this.subs = []; this.ready = false; this.status = 'connecting'; this.fails = 0;
+  this._open();
+}
+RtdbStore.prototype._open = function(){
+  const me = this;
+  try {
+    const es = new EventSource(this.u + '.json');
+    const on = (ev, merge) => es.addEventListener(ev, e => { try { const m = JSON.parse(e.data); me._apply(m.path, m.data, merge); } catch (x) {} });
+    on('put', false); on('patch', true);
+    es.addEventListener('cancel', () => { me.status = 'denied'; });
+    es.onopen = () => { me.fails = 0; me.status = 'ok'; };
+    es.onerror = () => { me.fails++; if (me.fails >= 2) me.status = 'offline'; };
+  } catch (e) { this.status = 'offline'; }
+};
+RtdbStore.prototype._setPath = function(segs, val){
+  if (!segs.length){ this.T = (val && typeof val === 'object') ? val : {}; return; }
+  let node = this.T;
+  for (let i = 0; i < segs.length - 1; i++){
+    if (!node[segs[i]] || typeof node[segs[i]] !== 'object') node[segs[i]] = {};
+    node = node[segs[i]];
+  }
+  const last = segs[segs.length - 1];
+  if (val === null || val === undefined) delete node[last]; else node[last] = val;
+};
+RtdbStore.prototype._apply = function(path, data, merge){
+  const base = String(path || '/').split('/').filter(Boolean);
+  if (merge && data && typeof data === 'object') Object.keys(data).forEach(k => this._setPath(base.concat(k.split('/').filter(Boolean)), data[k]));
+  else this._setPath(base, data);
+  this.ready = true; this._fire();
+};
+RtdbStore.prototype._get = function(path){
+  let node = this.T;
+  const segs = path.split('/');
+  for (let i = 0; i < segs.length; i++){ if (!node || typeof node !== 'object') return undefined; node = node[segs[i]]; }
+  return node;
+};
+RtdbStore.prototype._read = function(type, path){
+  const raw = this._get(path);
+  if (type === 'doc') return safeParse(raw);
+  if (!raw || typeof raw !== 'object') return [];
+  return Object.keys(raw).map(id => Object.assign({id}, safeParse(raw[id]) || {}));
+};
+RtdbStore.prototype._emit = function(s, force){
+  const sig = JSON.stringify(this._get(s.path) === undefined ? null : this._get(s.path));
+  if (!force && sig === s.last) return;
+  s.last = sig; s.cb(this._read(s.type, s.path));
+};
+RtdbStore.prototype._fire = function(){ this.subs.slice().forEach(s => this._emit(s, false)); };
+RtdbStore.prototype._sub = function(type, path, cb){
+  const s = {type, path, cb, last:undefined}; this.subs.push(s);
+  if (this.ready) this._emit(s, true);
+  return () => { this.subs = this.subs.filter(x => x !== s); };
+};
+RtdbStore.prototype.subDoc = function(p, cb){ return this._sub('doc', p, cb); };
+RtdbStore.prototype.subCol = function(p, cb){ return this._sub('col', p, cb); };
+RtdbStore.prototype._http = function(method, path, body){
+  return fetch(this.u + '/' + path + '.json', {method, body}).then(r => {
+    if (!r.ok){ const e = new Error('HTTP ' + r.status); e.code = (r.status === 401 || r.status === 403) ? 'permission-denied' : 'http-' + r.status; throw e; }
+    return r;
+  });
+};
+RtdbStore.prototype.set = function(path, data){
+  const str = JSON.stringify(data);
+  this._setPath(path.split('/'), str); this._fire();                         /* affichage immédiat, le serveur confirme ensuite */
+  return this._http('PUT', path, JSON.stringify(str));
+};
+RtdbStore.prototype.del = function(path){
+  this._setPath(path.split('/'), null); this._fire();
+  return this._http('DELETE', path);
+};
+RtdbStore.prototype.getDoc = function(p){ return fetch(this.u + '/' + p + '.json').then(r => r.json()).then(v => safeParse(v)); };
+RtdbStore.prototype.getCol = function(p){
+  return fetch(this.u + '/' + p + '.json').then(r => r.json()).then(o => (o && typeof o === 'object') ? Object.keys(o).map(id => Object.assign({id}, safeParse(o[id]) || {})) : []);
+};
+
 /* ================= état ================= */
 const S = {
-  mode:'boot', store:null, uid:null, isHost:false, canWrite:true,
+  mode:'boot', store:null, uid:null, isHost:false, canWrite:true, webMode:false,
   config:null, state:null, quiz:null, players:{}, answers:{},
   loaded:{players:false}, loadTimeout:false, stateEvents:0, boot0:performance.now(),
   viewKey:null, viewSig:null, raf:0, wq:Promise.resolve(),
@@ -879,8 +972,10 @@ function viewLoading(){
 }
 function viewNoDb(){
   return {key:'nodb', html:() =>
-    '<section class="sheet"><p class="eyebrow">Page de jeu</p><h1 class="h1">Connecte-toi pour jouer.</h1>' +
-    '<p class="lead">Ce jeu se joue à plusieurs, depuis une page partagée. Ouvre le lien avec ton compte Claude. L\'organisateur doit t\'avoir invité comme Contributeur.</p>' +
+    '<section class="sheet"><p class="eyebrow">Page de jeu</p><h1 class="h1">' + (window.claude ? 'Connecte-toi pour jouer.' : 'Pas encore branché.') + '</h1>' +
+    (window.claude
+      ? '<p class="lead">Ce jeu se joue à plusieurs, depuis une page partagée. Ouvre le lien avec ton compte Claude. L\'organisateur doit t\'avoir invité comme Contributeur.</p>'
+      : '<p class="lead">Cette page doit être reliée à une base Firebase pour se jouer à plusieurs. En attendant, tu peux l\'essayer seul.</p>') +
     '<div class="actions"><button class="btn ghost big" data-act="demo">Essayer seul avec de faux joueurs</button></div></section>'};
 }
 
@@ -988,6 +1083,7 @@ function cfgHtml(){
   return '<h3 class="h3">Réglages</h3><p class="lab" style="margin-top:0">Nombre de questions</p>' + seg('c-rounds', [8,12,16,20], c.rounds) +
     '<p class="lab">Temps pour répondre</p>' + seg('c-sec', [15,20,30], c.sec, ' s') +
     '<p class="lab">Votes « le plus susceptible de… »</p>' + seg('c-votes', [0,2,3,5], c.votes) +
+    '<p class="lab">Enchaîner tout seul après la réponse</p><div class="seg">' + [0,8,12,20].map(v => '<button class="' + (v === c.auto ? 'on' : '') + '" data-act="c-auto" data-v="' + v + '" aria-pressed="' + (v === c.auto) + '">' + (v ? v + ' s' : 'Non') + '</button>').join('') + '</div>' +
     '<details id="qdet"' + (S.ui.cfgOpen ? ' open' : '') + '><summary>Questions du formulaire (' + nAct + ')</summary><div class="toggles">' +
     ALL.map(d => '<label class="tg"><input type="checkbox" data-act="c-tog" data-id="' + d.id + '"' + (en.has(d.id) ? ' checked' : '') + '><span>' + esc(d.title) + '</span></label>').join('') +
     c.custom.map(x => '<div class="tg"><span>' + esc(x.title) + '</span><button class="x" data-act="c-del" data-id="' + esc(x.id) + '" aria-label="Supprimer">×</button></div>').join('') +
@@ -1014,7 +1110,7 @@ function playersForQuiz(){ return playersArr(); }
 async function startGame(){
   const ps = playersForQuiz();
   if (ps.length < 3) return toast('Il faut au moins 3 joueurs.');
-  const c = cfg(), quiz = buildQuiz(ps, activeDefs(c), {seed:Date.now(), rounds:c.rounds, sec:c.sec, votes:c.votes});
+  const c = cfg(), quiz = buildQuiz(ps, activeDefs(c), {seed:Date.now(), rounds:c.rounds, sec:c.sec, votes:c.votes, auto:c.auto});
   if (!quiz.qs.length) return toast('Pas assez de réponses pour fabriquer des questions. Il faut 3 joueurs qui ont répondu aux mêmes questions.');
   S.pend = {};
   try {
@@ -1189,7 +1285,7 @@ function viewTvLobby(){
   return {key:'tl', html:() =>
     '<div class="tvp tvlobby"><div><p class="eyebrow tvey">Soirée quiz entre amis</p><h1 class="tvtitle">Qui s\'est mis <span class="nine">9</span>&nbsp;?</h1>' +
     '<p class="tvsub">Remplis le formulaire sur ton téléphone. Chacun se note en secret. Ensuite, il faudra deviner qui a répondu quoi.</p>' +
-    '<div class="tvjoin">' + qrSvg(JOIN_URL) + '<div><p class="tvjl">Scanne pour rejoindre</p><p class="tvurl">' + esc(JOIN_URL.replace(/^https?:\/\//, '')) + '</p></div></div></div>' +
+    '<div class="tvjoin">' + qrSvg(joinUrl()) + '<div><p class="tvjl">Scanne pour rejoindre</p><p class="tvurl">' + esc(joinUrl().replace(/^https?:\/\//, '')) + '</p></div></div></div>' +
     '<div><h2 class="tvh2">Déjà prêts <span class="pen" id="tvn"></span></h2><div class="tvplist" id="tvplist"></div><p class="tvwait" id="tvwait"></p></div></div>',
     after:() => patchTvLobby(), patch:() => patchTvLobby()};
 }
@@ -1300,7 +1396,8 @@ function hostbarHtml(){
   const N = S.quiz.qs.length, stop = '<button class="btn ghost" data-act="stop">' + (S.ui.stopArmed ? 'Sûr ?' : 'Arrêter') + '</button>';
   const lab = '';
   if (ph === 'question') return lab + '<button class="btn" data-act="reveal">Révéler maintenant</button>' + stop;
-  if (ph === 'reveal') return lab + '<button class="btn pen" data-act="next-q">' + (S.state.qi + 1 >= N ? 'Voir le bulletin' : 'Question suivante') + '</button>' + stop;
+  const pz = (S.quiz.auto | 0) > 0 ? '<button class="btn ghost" data-act="pause">' + (S.autoPause ? 'Reprendre' : 'Pause') + '</button>' : '';
+  if (ph === 'reveal') return lab + '<button class="btn pen" data-act="next-q">' + (S.state.qi + 1 >= N ? 'Voir le bulletin' : 'Question suivante') + '</button>' + pz + stop;
   if (ph === 'final') return lab + '<button class="btn pen" data-act="again">Nouvelle partie</button><button class="btn ghost" data-act="salon">Salon</button>';
   return '';
 }
@@ -1381,6 +1478,8 @@ function chrome(){
   const bn = $('#banner');
   if (!S.canWrite){ bn.hidden = false; bn.textContent = "Tu peux regarder mais pas jouer. Demande à l'organisateur de te passer en Contributeur."; }
   else if (S.err){ bn.hidden = false; bn.textContent = S.err; }
+  else if (S.store && S.store.status === 'offline'){ bn.hidden = false; bn.textContent = 'Connexion perdue. Ça se reconnecte tout seul.'; }
+  else if (S.store && S.store.status === 'denied'){ bn.hidden = false; bn.textContent = 'La base refuse la lecture. Vérifie ses règles dans Firebase.'; }
   else bn.hidden = true;
   if (S.mode === 'boot'){ const sl = $('#slow'); if (sl && performance.now() - S.boot0 > 7000) sl.textContent = 'La connexion est lente. Vérifie ton réseau.'; }
 }
@@ -1402,6 +1501,18 @@ setInterval(() => {
   }
 }, 100);
 
+/* enchaînement automatique : barre de progression pour tout le monde, décision prise par l'écran du maître du jeu */
+setInterval(() => {
+  const bar = $('#autobar'); if (!bar) return;
+  const a = (S.quiz && S.quiz.auto | 0) * 1000;
+  const on = (S.mode === 'live' || S.mode === 'demo') && phase() === 'reveal' && S.quiz && S.state && S.quiz.gid === S.state.gid && a > 0;
+  if (!on){ if (!bar.hidden) bar.hidden = true; if (S.stateKey !== S.autoFired) S.autoFired = null; return; }
+  const el = performance.now() - (S.phaseAt || performance.now());
+  bar.hidden = false; bar.classList.toggle('pz', !!(S.isHost && S.autoPause));
+  bar.firstElementChild.style.width = Math.min(100, el / a * 100) + '%';
+  if (S.isHost && !S.autoPause && el >= a && S.autoFired !== S.stateKey){ S.autoFired = S.stateKey; nextQuestion(); }
+}, 100);
+
 /* ================= événements ================= */
 function act(name, el){
   const d = el ? el.dataset : {};
@@ -1412,7 +1523,7 @@ function act(name, el){
     case 'diag-read': poll(true).then(renderDiag); break;
     case 'diag-write':
       (async () => {
-        try { await S.store.set('data/users/' + S.rawId + '/diag', {t:Date.now()}); S.dg.write = 'ok à ' + new Date().toLocaleTimeString('fr-FR'); }
+        try { await S.store.set(S.webMode ? 'diag/' + S.uid : 'data/users/' + S.rawId + '/diag', {t:Date.now()}); S.dg.write = 'ok à ' + new Date().toLocaleTimeString('fr-FR'); }
         catch (e) { S.dg.write = 'échec : ' + String(e && (e.code || e.message) || e).slice(0, 80); }
         renderDiag();
       })();
@@ -1445,6 +1556,8 @@ function act(name, el){
     case 'c-rounds': saveCfg({rounds:+d.v}); break;
     case 'c-sec': saveCfg({sec:+d.v}); break;
     case 'c-votes': saveCfg({votes:+d.v}); break;
+    case 'c-auto': saveCfg({auto:+d.v}); break;
+    case 'pause': S.autoPause = !S.autoPause; S.hbHtml = null; chrome(); break;
     case 'c-tog': {
       const en = new Set(cfg().enabled); if (el.checked) en.add(d.id); else en.delete(d.id);
       saveCfg({enabled:ALL.map(x => x.id).filter(id => en.has(id))}); break;
@@ -1508,6 +1621,7 @@ document.addEventListener('keydown', e => {
   if (!S.tv || (e.target && /^(INPUT|TEXTAREA|BUTTON)$/.test(e.target.tagName))) return;
   if (e.key === 'Escape'){ setTv(false); return; }
   if (e.key === 'f' || e.key === 'F'){ act('tvfs'); return; }
+  if ((e.key === 'p' || e.key === 'P') && S.isHost){ S.autoPause = !S.autoPause; S.hbHtml = null; chrome(); toast(S.autoPause ? 'Enchaînement en pause' : 'Enchaînement repris'); return; }
   if (S.isHost && (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight')){
     e.preventDefault();
     if (performance.now() - (S.phaseAt || 0) < 700) return; /* évite de sauter un écran juste après un changement automatique */
@@ -1538,6 +1652,7 @@ function subscribe(){
 function applyState(d){
   const k = d ? d.phase + ':' + d.qi + ':' + d.gid : '';
   if (k !== S.stateKey){ S.stateKey = k; S.phaseAt = performance.now(); }
+  if (k !== S.lastPauseKey){ S.lastPauseKey = k; if (S.autoPause && d && d.phase !== 'reveal') S.autoPause = false; }
   S.state = d; S.stateEvents++; schedule();
 }
 function applyPlayers(rows){ S.players = {}; rows.forEach(r => { S.players[r.id] = r; }); S.loaded.players = true; schedule(); }
@@ -1580,7 +1695,7 @@ function renderDiag(){
   el.hidden = !S.dg.diagOpen; if (!S.dg.diagOpen) return;
   const d = S.dg, ago = t => t ? Math.round((Date.now() - t) / 1000) + ' s' : 'jamais', out = [];
   const L = (k, v, cls) => out.push('<div class="ln"><span>' + k + '</span><span' + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</span></div>');
-  L('Mode', S.mode === 'live' ? 'en direct' : S.mode === 'demo' ? 'démo (faux joueurs)' : esc(S.mode), S.mode === 'live' ? 'good' : 'bad');
+  L('Mode', S.mode === 'live' ? (S.webMode ? 'en direct (site web)' : 'en direct') : S.mode === 'demo' ? 'démo (faux joueurs)' : esc(S.mode), S.mode === 'live' ? 'good' : 'bad');
   L('Compte', esc(String(S.uid || '?').slice(0, 16)) + (S.isHost ? ' · maître du jeu' : ' · joueur'));
   L('Droit d\'écriture', S.canWrite ? 'oui' : 'NON : lecture seule', S.canWrite ? 'good' : 'bad');
   L('Joueurs vus sur cet écran', String(Object.keys(S.players).length));
@@ -1657,7 +1772,10 @@ try { const th = localStorage.getItem('qsm9-theme'); if (th === 'dark' || th ===
 async function boot(){
   let db = null, user = null;
   try { if (window.claude && window.claude.use){ db = await window.claude.use('db'); user = await window.claude.use('user'); } } catch (e) {}
-  if (!db){ S.mode = 'nodb'; schedule(); return; }
+  if (!db){
+    if (WEB_DB || dbParam()) return bootWeb();
+    S.mode = 'nodb'; schedule(); return;
+  }
   try { S.isHost = !!(user && user.isOwner && await user.isOwner()); } catch (e) {}
   let id = null;
   try { id = user && user.id ? await user.id() : null; } catch (e) {}
@@ -1672,9 +1790,29 @@ async function boot(){
   setTimeout(() => { S.loadTimeout = true; schedule(); }, 6000);
   schedule();
 }
+function bootWeb(){
+  S.webMode = true;
+  let id = null;
+  try { id = localStorage.getItem('qsm9-id'); } catch (e) {}
+  if (!id){
+    id = 'p' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);
+    try { localStorage.setItem('qsm9-id', id); } catch (e) {}
+  }
+  S.rawId = id; S.uid = String(id).replace(/[^A-Za-z0-9_\-]/g, '_');
+  /* l'organisateur ouvre l'adresse suivie de #maitre ; son navigateur s'en souvient (#joueur pour redevenir simple joueur) */
+  const hs = location.hash + location.search;
+  try {
+    if (/maitre/i.test(hs)) localStorage.setItem('qsm9-host', '1');
+    else if (/joueur/i.test(hs)) localStorage.removeItem('qsm9-host');
+    S.isHost = localStorage.getItem('qsm9-host') === '1';
+  } catch (e) { S.isHost = /maitre/i.test(hs); }
+  S.store = new RtdbStore(dbParam() || WEB_DB, WEB_ROOM); S.mode = 'live'; restoreTv(); subscribe();
+  setTimeout(() => { S.loadTimeout = true; schedule(); }, 6000);
+  schedule();
+}
 window.__qsm9 = {buildQuiz, scoreUpTo, activeDefs, ALL, qrSvg};
 if (window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(() => ({draft:S.ui.draft}));
-const start = data => { if (data && data.draft) S.ui.draft = data.draft; schedule(); boot(); setInterval(chrome, 1500); setInterval(poll, 5000); setInterval(renderDiag, 1000); };
+const start = data => { if (data && data.draft) S.ui.draft = data.draft; schedule(); boot(); setInterval(chrome, 1500); setInterval(poll, 5000); setInterval(() => { if (S.webMode && S.store && S.store.status === 'offline') poll(); }, 1500); setInterval(renderDiag, 1000); };
 if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
 else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
 })();
