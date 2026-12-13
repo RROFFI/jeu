@@ -130,6 +130,8 @@ input::placeholder{color:var(--ink2); opacity:.7; font-weight:600}
 .stamp.sm{font-size:.8rem; border-width:3px; padding:3px 8px; margin:0}
 
 .plist{display:flex; flex-wrap:wrap; gap:8px}
+.pl.wip{opacity:.5}
+.pl small{font-weight:600; color:var(--ink2); font-size:.72em}
 .pl{display:inline-flex; align-items:center; gap:8px; padding:4px 12px 4px 4px; border:2px solid var(--edge); border-radius:99px; background:var(--card); font-weight:700}
 .st{
   width:30px; height:30px; border-radius:50%; display:inline-grid; place-items:center; border:2px solid var(--edge);
@@ -368,6 +370,7 @@ body.tv.moved #tvctl{opacity:1; pointer-events:auto}
 .tvplist{display:flex; flex-wrap:wrap; gap:calc(var(--u)*1.1)}
 .tvpl{display:inline-flex; align-items:center; gap:calc(var(--u)*1); padding:calc(var(--u)*.45) calc(var(--u)*1.6) calc(var(--u)*.45) calc(var(--u)*.45); border:calc(var(--u)*.2) solid var(--edge); border-radius:99px; background:var(--card); font-weight:800; font-size:calc(var(--u)*2.4); box-shadow:calc(var(--u)*.25) calc(var(--u)*.25) 0 var(--edge)}
 .tvpl .st{width:calc(var(--u)*4); height:calc(var(--u)*4); font-size:calc(var(--u)*2.8)}
+.tvpl.wip{opacity:.45}
 .tvpl.pop{animation:pop .45s cubic-bezier(.3,1.6,.5,1) both}
 @keyframes pop{from{opacity:0; transform:scale(.3) rotate(-8deg)}to{opacity:1; transform:none}}
 .tvwait{font-family:var(--hand); font-weight:700; font-size:calc(var(--u)*2.6); color:var(--ink2); margin:calc(var(--u)*1.6) 0 0; line-height:1.05}
@@ -468,31 +471,66 @@ function hash(s){ let h = 2166136261; s = String(s); for (let i = 0; i < s.lengt
 const SC = (id, title, ask, skill, de, off) => ({id, t:'scale', title, ask, skill, de, off:!!off});
 const NUM = (o) => Object.assign({t:'num'}, o);
 const ALL = [
-  SC('intel','Intelligence',"Ton niveau d'intelligence",'en intelligence',"d'intelligence"),
-  SC('humour','Humour',"Ton sens de l'humour",'en humour',"d'humour"),
-  SC('charme','Charme','Ton charme','en charme','de charme'),
-  SC('danse','Danse','Ton talent de danseur','en danse','de danse'),
-  SC('humilite','Humilité','Ton humilité','en humilité',"d'humilité"),
-  SC('mensonge','Mensonge','Ta capacité à mentir sans te faire griller','en art du mensonge',"d'art du mensonge"),
-  SC('karaoke','Karaoké','Ton niveau au karaoké','au karaoké','de karaoké'),
-  SC('perdant','Bon perdant','Ta capacité à perdre sans râler','pour perdre sans râler','de bon perdant'),
-  SC('apoca','Apocalypse zombie','Tes chances de survivre à une apocalypse zombie','pour survivre à une apocalypse zombie','de survie'),
-  SC('mfoi','Mauvaise foi','Ton niveau de mauvaise foi','en mauvaise foi','de mauvaise foi'),
+  /* --- paquet 2 : actif par défaut --- */
+  SC('radin','Radinerie','Ton niveau de radinerie','en radinerie','de radinerie'),
+  SC('drama','Drama','Ton goût pour le drama','en drama','de drama'),
+  SC('stress','Sang-froid','Ton sang-froid quand tout part en vrille','en sang-froid','de sang-froid'),
+  SC('vantard','Vantardise','Ton penchant à te vanter','en vantardise','de vantardise'),
+  SC('chance','Chance','Ta chance dans la vie','en chance','de chance'),
+  SC('memoire','Mémoire','Ta mémoire','en mémoire','de mémoire'),
+  SC('rancune','Rancune','Ta capacité à garder rancune','en rancune','de rancune'),
+  SC('bluff','Bluff','Ta capacité à bluffer','au bluff','de bluff'),
+  SC('style','Style','Ton sens du style','en style','de style'),
+  SC('culture','Culture générale','Ta culture générale','en culture générale','de culture générale',true),
+  SC('sport','Sport','Ton niveau en sport','en sport','de sport',true),
+  SC('timide','Timidité','Ta timidité','en timidité','de timidité',true),
+  SC('rire','Rire contagieux','À quel point ton rire est contagieux','en rire contagieux','de rire contagieux',true),
+  SC('bricol','Bricolage','Ton niveau en bricolage','en bricolage','de bricolage',true),
+  SC('sieste','Sieste','Ton talent pour la sieste','en sieste','de sieste',true),
+  NUM({id:'chaussures', title:'Paires de chaussures', ask:'Combien de paires de chaussures as-tu ?', unit:'paires', unit1:'paire', max:200,
+    maxQ:'Qui a le plus de paires de chaussures ?', minQ:'Qui se contente du strict minimum de chaussures ?'}),
+  NUM({id:'cafes', title:'Cafés par jour', ask:'Combien de cafés bois-tu par jour ?', unit:'cafés', unit1:'café', max:30,
+    maxQ:'Qui boit le plus de cafés par jour ?', minQ:'Qui tient sans café, ou presque ?'}),
+  NUM({id:'photos', title:'Photos dans le téléphone', ask:'Combien de photos as-tu dans ton téléphone ?', unit:'photos', unit1:'photo', max:99999,
+    maxQ:'Qui a le plus de photos dans son téléphone ?', minQ:'Qui a la galerie la plus vide ?'}),
+  NUM({id:'abonn', title:'Abonnements oubliés', ask:"Combien d'abonnements paies-tu sans jamais les utiliser ?", unit:'abonnements', unit1:'abonnement', max:30,
+    maxQ:"Qui paie le plus d'abonnements qu'il n'utilise jamais ?", minQ:"Qui a fait le ménage dans ses abonnements ?"}),
+  NUM({id:'sommeil', title:'Heures de sommeil', ask:"Combien d'heures de sommeil te faut-il vraiment ?", unit:'h', max:14,
+    maxQ:'Qui a besoin du plus de sommeil ?', minQ:'Qui prétend dormir le moins ?'}),
+  NUM({id:'amis3h', off:true, title:'Secours de 3 h du matin', ask:'Combien de personnes viendraient te chercher à 3 h du matin ?', unit:'personnes', unit1:'personne', max:100,
+    maxQ:'Qui aurait le plus de monde pour venir le chercher à 3 h du matin ?', minQ:'Qui devrait appeler un taxi à 3 h du matin ?'}),
+  {id:'excuse', t:'text', title:'Pire excuse de retard', ask:'Quelle est ta pire excuse pour arriver en retard ?', ph:'« Mon réveil n\'a pas sonné »…'},
+  {id:'ile', t:'text', title:'Île déserte', ask:'Quel objet emporterais-tu sur une île déserte ?', ph:'Un seul objet, réfléchis bien'},
+  {id:'plaisir', t:'text', title:'Plaisir coupable', ask:'Quel est ton plaisir coupable (chanson, série, snack) ?', ph:'Allez, avoue.'},
+  {id:'celeb', t:'text', off:true, title:'Célébrité en coloc', ask:'Quelle personne célèbre voudrais-tu comme colocataire ?', ph:'Vivante, de préférence'},
+  {id:'jamais', t:'text', off:true, title:'Jamais fait', ask:'Quel truc banal tu n\'as jamais fait, au grand choc de tes amis ?', ph:'Ne juge pas.'},
+  {id:'honte', t:'text', off:true, title:'Moment de honte', ask:'Quel est ton moment de honte le plus drôle ?', ph:'Raconte, on est entre amis'},
+  /* --- paquet 1 : désactivé par défaut, réactivable dans le salon --- */
+  SC('intel','Intelligence',"Ton niveau d'intelligence",'en intelligence',"d'intelligence",true),
+  SC('humour','Humour',"Ton sens de l'humour",'en humour',"d'humour",true),
+  SC('charme','Charme','Ton charme','en charme','de charme',true),
+  SC('danse','Danse','Ton talent de danseur','en danse','de danse',true),
+  SC('humilite','Humilité','Ton humilité','en humilité',"d'humilité",true),
+  SC('mensonge','Mensonge','Ta capacité à mentir sans te faire griller','en art du mensonge',"d'art du mensonge",true),
+  SC('karaoke','Karaoké','Ton niveau au karaoké','au karaoké','de karaoké',true),
+  SC('perdant','Bon perdant','Ta capacité à perdre sans râler','pour perdre sans râler','de bon perdant',true),
+  SC('apoca','Apocalypse zombie','Tes chances de survivre à une apocalypse zombie','pour survivre à une apocalypse zombie','de survie',true),
+  SC('mfoi','Mauvaise foi','Ton niveau de mauvaise foi','en mauvaise foi','de mauvaise foi',true),
   SC('cuisine','Cuisine','Ton niveau en cuisine','en cuisine','de cuisine',true),
   SC('conduite','Conduite','Ta façon de conduire','en conduite','de conduite',true),
   SC('jeux','Jeux de société','Ton niveau aux jeux de société','aux jeux de société','de jeux de société',true),
   SC('orient','Orientation',"Ton sens de l'orientation",'en orientation',"d'orientation",true),
   SC('secret','Discrétion','Ta capacité à garder un secret','pour garder un secret','de discrétion',true),
   SC('ponctu','Ponctualité','Ta ponctualité','en ponctualité','de ponctualité',true),
-  NUM({id:'prep', title:'Temps pour se préparer', ask:'Combien de minutes pour être prêt avant de sortir ?', unit:'min', max:300,
+  NUM({id:'prep', off:true, title:'Temps pour se préparer', ask:'Combien de minutes pour être prêt avant de sortir ?', unit:'min', max:300,
     maxQ:'Qui met le plus de temps à se préparer avant de sortir ?', minQ:'Qui prétend se préparer le plus vite avant de sortir ?'}),
-  NUM({id:'onglets', title:'Onglets ouverts', ask:"Combien d'onglets as-tu d'ouverts en ce moment ?", unit:'onglets', unit1:'onglet', max:999,
+  NUM({id:'onglets', off:true, title:'Onglets ouverts', ask:"Combien d'onglets as-tu d'ouverts en ce moment ?", unit:'onglets', unit1:'onglet', max:999,
     maxQ:"Qui a le plus d'onglets ouverts en ce moment ?", minQ:"Qui a la navigation la plus propre, avec le moins d'onglets ?"}),
-  NUM({id:'snooze', title:'Bouton Répéter', ask:'Combien de fois tu appuies sur « Répéter » avant de te lever ?', unit:'fois', max:30,
+  NUM({id:'snooze', off:true, title:'Bouton Répéter', ask:'Combien de fois tu appuies sur « Répéter » avant de te lever ?', unit:'fois', max:30,
     maxQ:'Qui appuie le plus sur « Répéter » avant de se lever ?', minQ:'Qui prétend se lever dès la première sonnerie ?'}),
-  NUM({id:'pleurs', title:'Films qui font pleurer', ask:"Combien de films ou séries t'ont fait pleurer cette année ?", unit:'films ou séries', unit1:'film ou série', max:50,
+  NUM({id:'pleurs', off:true, title:'Films qui font pleurer', ask:"Combien de films ou séries t'ont fait pleurer cette année ?", unit:'films ou séries', unit1:'film ou série', max:50,
     maxQ:"Qui a le plus pleuré devant un écran cette année ?", minQ:'Qui prétend ne jamais pleurer devant un film ?'}),
-  NUM({id:'horreur', title:"Survie film d'horreur", ask:"Combien de minutes tu survivrais dans un film d'horreur ?", unit:'min', max:180,
+  NUM({id:'horreur', off:true, title:"Survie film d'horreur", ask:"Combien de minutes tu survivrais dans un film d'horreur ?", unit:'min', max:180,
     maxQ:"Qui pense survivre le plus longtemps dans un film d'horreur ?", minQ:"Qui pense mourir en premier dans un film d'horreur ?"}),
   NUM({id:'ecran', off:true, title:"Heures d'écran", ask:"Combien d'heures d'écran par jour ?", unit:'h', max:24,
     maxQ:"Qui passe le plus d'heures sur écran chaque jour ?", minQ:"Qui prétend passer le moins d'heures sur écran ?"}),
@@ -502,35 +540,37 @@ const ALL = [
     maxQ:'Qui a le plus de messages non lus ?', minQ:'Qui a la boîte la plus propre, avec le moins de messages non lus ?'}),
   NUM({id:'contacts', off:true, title:'Contacts mystères', ask:"Combien de contacts dans ton téléphone dont tu ne sais plus qui c'est ?", unit:'contacts', unit1:'contact', max:500,
     maxQ:'Qui a le plus de contacts mystères dans son téléphone ?', minQ:'Qui connaît tous ses contacts par cœur ?'}),
-  {id:'loto', t:'text', title:'Gain au loto', ask:'Que ferais-tu en premier si tu gagnais au loto ?', ph:'Ta réponse sincère'},
-  {id:'invisible', t:'text', title:'Invisible 24 h', ask:'Que ferais-tu si tu étais invisible pendant 24 heures ?', ph:'Sois honnête…'},
-  {id:'excuse', t:'text', off:true, title:'Pire excuse de retard', ask:'Quelle est ta pire excuse pour arriver en retard ?', ph:'« Mon réveil n\'a pas sonné »…'},
-  {id:'plaisir', t:'text', off:true, title:'Plaisir coupable', ask:'Quel est ton plaisir coupable (chanson, série, snack) ?', ph:'Allez, avoue.'},
+  {id:'loto', t:'text', off:true, title:'Gain au loto', ask:'Que ferais-tu en premier si tu gagnais au loto ?', ph:'Ta réponse sincère'},
+  {id:'invisible', t:'text', off:true, title:'Invisible 24 h', ask:'Que ferais-tu si tu étais invisible pendant 24 heures ?', ph:'Sois honnête…'},
   {id:'pouvoir', t:'text', off:true, title:'Super-pouvoir', ask:'Quel super-pouvoir prendrais-tu ?', ph:'Voler, être invisible…'},
   {id:'animal', t:'text', off:true, title:'Animal totem', ask:'Quel animal serais-tu ?', ph:'Un raton laveur, un paresseux…'},
   {id:'defaut', t:'text', off:true, title:'Plus gros défaut', ask:"Quel est ton plus gros défaut, celui que tu t'avoues ?", ph:'Ta réponse sincère'}
 ];
 const VOTES = [
-  "Qui est le plus susceptible de s'endormir pendant la soirée ?",
-  "Qui est le plus susceptible de rater son train ou son avion ?",
-  "Qui est le plus susceptible de gagner au loto sans le dire à personne ?",
-  "Qui est le plus susceptible de survivre le plus longtemps à une apocalypse zombie ?",
-  "Qui est le plus susceptible de pleurer devant une publicité ?",
-  "Qui est le plus susceptible de se perdre dans sa propre ville ?",
-  "Qui est le plus susceptible de répondre à un message trois jours plus tard ?",
-  "Qui est le plus susceptible de devenir célèbre sur les réseaux ?",
-  "Qui est le plus susceptible de parler à son animal comme à un humain ?",
-  "Qui est le plus susceptible de finir les restes de tout le monde ?",
-  "Qui est le plus susceptible de se fâcher pour un jeu de société ?",
-  "Qui est le plus susceptible d'oublier l'anniversaire d'un proche ?",
-  "Qui est le plus susceptible de tout plaquer pour ouvrir une crêperie au bout du monde ?",
-  "Qui est le plus susceptible de dire « j'arrive » en étant encore sous la douche ?",
-  "Qui est le plus susceptible d'avoir un fou rire au pire moment ?",
-  "Qui est le plus susceptible de faire un discours beaucoup trop long à un mariage ?",
-  "Qui est le plus susceptible d'acheter un truc inutile parce qu'il est en promo ?",
-  "Qui est le plus susceptible de devenir ami avec un inconnu en cinq minutes ?",
-  "Qui est le plus susceptible de raconter la même anecdote pour la dixième fois ?",
-  "Qui est le plus susceptible de gagner une émission de survie en pleine jungle ?"
+  "Qui est le plus susceptible de pleurer à son propre mariage ?",
+  "Qui est le plus susceptible de s'inscrire à une télé-réalité ?",
+  "Qui est le plus susceptible de rater une teinture de cheveux ?",
+  "Qui est le plus susceptible de tomber dans une fontaine en prenant un selfie ?",
+  "Qui est le plus susceptible de lire les conditions générales jusqu'au bout ?",
+  "Qui est le plus susceptible de commander le dessert avant le plat ?",
+  "Qui est le plus susceptible de répondre « je suis en route » en étant encore sur son canapé ?",
+  "Qui est le plus susceptible de réussir à brûler de l'eau ?",
+  "Qui est le plus susceptible de garder le contrôle de la musique toute la soirée ?",
+  "Qui est le plus susceptible de lancer un « on se fait un restau ? » qui n'aura jamais lieu ?",
+  "Qui est le plus susceptible de gagner un concours de grimaces ?",
+  "Qui est le plus susceptible de devenir millionnaire puis de tout perdre en un an ?",
+  "Qui est le plus susceptible d'adopter huit chats ?",
+  "Qui est le plus susceptible d'avoir déjà oublié ce qu'il a répondu au formulaire ?",
+  "Qui est le plus susceptible d'arriver le mauvais jour à une soirée ?",
+  "Qui est le plus susceptible de tricher à ce jeu ?",
+  "Qui est le plus susceptible de partir à l'aventure avec un sac à dos et de ne jamais revenir ?",
+  "Qui est le plus susceptible de parler tout seul dans la rue ?",
+  "Qui est le plus susceptible de commenter un film pendant tout le film ?",
+  "Qui est le plus susceptible de vendre quelque chose à quelqu'un qui n'en voulait pas ?",
+  "Qui est le plus susceptible de sauver la soirée avec une idée géniale ?",
+  "Qui est le plus susceptible de se mettre au végétarisme un lundi et d'arrêter le mardi ?",
+  "Qui est le plus susceptible de partir sans dire au revoir ?",
+  "Qui est le plus susceptible d'avoir un secret que personne ne devinerait ?"
 ];
 const NOTES = ['', 'Aïe.', 'Bof.', 'Courage.', 'Honnête.', 'Moyen.', 'Pas mal.', 'Solide.', 'Confiant.', 'Mégalo.', 'Aucun doute.'];
 const unitFor = (d, v) => (v === 1 && d.unit1) ? d.unit1 : d.unit;
@@ -538,8 +578,8 @@ const unitFor = (d, v) => (v === 1 && d.unit1) ? d.unit1 : d.unit;
 function cfgOf(c){
   const base = {enabled: ALL.filter(d => !d.off).map(d => d.id), custom: [], rounds: 12, sec: 20, votes: 3, auto: 12};
   const x = Object.assign({}, c || {});
-  if (x.v !== 2) delete x.enabled; /* anciens réglages de questions : on repart des nouveaux défauts */
-  return Object.assign(base, x, {v: 2});
+  if (x.v !== 3) delete x.enabled; /* anciens réglages de questions : on repart des nouveaux défauts */
+  return Object.assign(base, x, {v: 3});
 }
 function activeDefs(cfg){
   const c = cfgOf(cfg), en = new Set(c.enabled);
@@ -608,7 +648,22 @@ function buildQuiz(players, defs, opt){
       mfoi: v >= 9 ? "Il dira que non." : v <= 3 && "C'est exactement ce que dirait quelqu'un de mauvaise foi.",
       orient: v >= 9 && "Il a quand même sorti le GPS pour aller aux toilettes.",
       secret: v >= 9 && "Il vient de tout raconter à son voisin.",
-      ponctu: v >= 9 ? "Il est arrivé avant l'organisateur." : v <= 3 && "On attend encore sa réponse."
+      ponctu: v >= 9 ? "Il est arrivé avant l'organisateur." : v <= 3 && "On attend encore sa réponse.",
+      radin: v >= 9 ? "Il a gardé le ticket de l'apéro." : v <= 3 && "Il paie la tournée et n'en parle même pas.",
+      drama: v >= 9 ? "Une scène, un public, une tragédie." : v <= 3 && "Le calme incarné. Ou la flemme.",
+      stress: v >= 9 ? "Il boit son thé pendant l'incendie." : v <= 3 && "Il panique déjà en lisant cette question.",
+      vantard: v >= 9 ? "Il l'a déjà raconté trois fois ce soir." : v <= 3 && "Une humilité qui, justement, se remarque.",
+      chance: v >= 9 ? "Il gagne à tous les jeux de ce soir. Suspect." : v <= 3 && "Il a dû glisser sur une peau de banane en arrivant.",
+      memoire: v >= 9 ? "Il n'a rien oublié, surtout pas ce que tu lui dois." : v <= 3 && "Il a déjà oublié ce qu'il a répondu.",
+      rancune: v >= 9 ? "Il tient une liste. Elle est à jour." : v <= 3 && "Il pardonne tout, et oublie le reste.",
+      bluff: v >= 9 ? "Impossible de savoir s'il bluffe, même maintenant." : v <= 3 && "Il rougit en lisant sa propre réponse.",
+      style: v >= 9 ? "Il s'est préparé pour la soirée depuis mardi." : v <= 3 && "Le confort avant tout.",
+      culture: v >= 9 ? "Il vérifie sur Wikipédia. Discrètement." : v <= 3 && "Il confond tout, mais avec aplomb.",
+      sport: v >= 9 ? "Il a un abonnement. Et il y va." : v <= 3 && "Son sport préféré : zapper.",
+      timide: v >= 9 ? "Il n'a pas osé le dire plus fort." : v <= 3 && "Il a déjà parlé à tout le monde ce soir.",
+      rire: v >= 9 ? "Tout le monde rit déjà, sans savoir pourquoi." : v <= 3 && "Un rire discret. Presque trop.",
+      bricol: v >= 9 ? "Il a déjà proposé de monter ton meuble." : v <= 3 && "Une vis, un tutoriel et beaucoup de regrets.",
+      sieste: v >= 9 ? "Il dort déjà un peu, là." : v <= 3 && "Il est du genre à rester éveillé jusqu'au bout."
     };
     if (sp[d.id]) return sp[d.id];
     if (v >= 9) return pick(["Zéro doute, zéro filtre.", "Une confiance à toute épreuve.", "Personne n'a osé le contredire."]);
@@ -623,7 +678,13 @@ function buildQuiz(players, defs, opt){
     snooze: {max: "Son réveil a abandonné.", min: "Personne ne le croit."},
     pleurs: {max: "Prévoir des mouchoirs.", min: "On ne le croit pas une seconde."},
     horreur: {max: "Soit un héros, soit très optimiste.", min: "Au moins, c'est honnête."},
-    contacts: {max: "Un annuaire de fantômes.", min: "Une mémoire d'éléphant."}
+    contacts: {max: "Un annuaire de fantômes.", min: "Une mémoire d'éléphant."},
+    chaussures: {max: "Un placard qui ne ferme plus.", min: "Trois paires, dont deux de sport."},
+    cafes: {max: "Son sang est à 60 % de caféine.", min: "Il dort, lui. Quelle chance."},
+    photos: {max: "Il ne triera jamais tout ça.", min: "Un minimaliste, ou un téléphone tout neuf."},
+    abonn: {max: "Une fortune pour des séries jamais regardées.", min: "Le seul à avoir fait le ménage."},
+    sommeil: {max: "Il aurait dû rester au lit.", min: "Il compense avec des litres de café."},
+    amis3h: {max: "Un vrai ami en or.", min: "Prévoir un taxi."}
   };
   const quipNum = (d, kind) => (NQ[d.id] && NQ[d.id][kind]) || pick(kind === 'max' ? ["Et il le dit sans honte.", "Un record dont personne n'est jaloux."] : ["Un minimaliste assumé.", "Beaucoup de discipline. Ou un peu de mensonge."]);
 
@@ -924,6 +985,13 @@ const cfg = () => cfgOf(S.config);
 const playersArr = () => Object.keys(S.players).map(id => ({uid:id, name:S.players[id].name || 'Joueur', a:S.players[id].a || {}, at:S.players[id].at || 0}))
   .sort((a, b) => a.at - b.at || a.name.localeCompare(b.name, 'fr'));
 const Q = () => S.quiz && S.state ? S.quiz.qs[S.state.qi] : null;
+/* prêt = a répondu à au moins la moitié des questions actuelles (les fiches d'une ancienne soirée restent « à compléter ») */
+function readyOf(p){
+  const defs = activeDefs(cfg()); if (!defs.length) return true;
+  const got = defs.filter(d => p.a && p.a[d.id] !== undefined && p.a[d.id] !== '').length;
+  return got >= Math.ceil(defs.length / 2);
+}
+const readyArr = () => playersArr().filter(readyOf);
 const isPart = () => !!(S.quiz && S.quiz.names[S.uid] !== undefined);
 const ansOf = (u, i) => { const d = S.answers[u]; if (!d || !S.quiz || d.gid !== S.quiz.gid || !d.a) return null; return d.a[String(i)] || null; };
 const myChoice = i => { const a = ansOf(S.uid, i); if (a) return a.c; const k = S.quiz.gid + ':' + i; return S.pend[k] != null ? S.pend[k] : null; };
@@ -953,14 +1021,14 @@ function stamp(uid, name, sm){
   const ch = Array.from(String(name).trim())[0] || '?';
   return '<span class="st' + (sm ? ' sm' : '') + '" style="background:var(--pl' + (1 + hash(uid) % 6) + ')">' + esc(ch.toUpperCase()) + '</span>';
 }
-function chip(uid, name, rm){
-  return '<span class="pl">' + stamp(uid, name) + '<span>' + esc(name) + '</span>' +
+function chip(uid, name, rm, wip){
+  return '<span class="pl' + (wip ? ' wip' : '') + '">' + stamp(uid, name) + '<span>' + esc(name) + (wip ? ' <small>à compléter</small>' : '') + '</span>' +
     (rm ? '<button class="x" data-act="rm" data-u="' + esc(uid) + '" aria-label="Retirer ' + esc(name) + '">×</button>' : '') + '</span>';
 }
 function plistHtml(rm){
   const rows = playersArr();
   if (!rows.length) return '<p class="muted">Personne pour l\'instant. Envoie le lien aux copains.</p>';
-  return rows.map(p => chip(p.uid, p.name, rm)).join('');
+  return rows.map(p => chip(p.uid, p.name, rm, !readyOf(p))).join('');
 }
 
 /* ================= vues ================= */
@@ -1069,10 +1137,10 @@ function viewWait(){
 }
 function patchLists(rm){
   const pl = $('#plist'); if (pl) pl.innerHTML = plistHtml(rm);
-  const n = playersArr().length, pc = $('#pcount'); if (pc) pc.textContent = n;
+  const n = readyArr().length, pc = $('#pcount'); if (pc) pc.textContent = n;
   const sb = $('#startbtn'); if (sb) sb.disabled = n < 3;
   const cb = $('#clearbtn'); if (cb) cb.hidden = playersArr().filter(p => p.uid !== S.uid).length === 0;
-  const sn = $('#startnote'); if (sn) sn.textContent = n < 3 ? 'Il faut au moins 3 joueurs prêts pour lancer la partie.' : n + ' joueurs prêts. Les questions sont tirées de leurs réponses.';
+  const sn = $('#startnote'); if (sn) sn.textContent = n < 3 ? 'Il faut au moins 3 joueurs prêts pour lancer la partie.' + (playersArr().length > n ? ' Ceux qui sont « à compléter » doivent répondre aux nouvelles questions.' : '') : n + ' joueurs prêts. Les questions sont tirées de leurs réponses.';
 }
 
 /* ---- salon du maître du jeu ---- */
@@ -1106,10 +1174,10 @@ function viewLobby(){
     '<p class="muted"><a href="#" data-act="demo">Tester seul avec de faux joueurs</a> (quitte la partie en direct, recharge la page pour revenir)</p></section>',
     after:() => { patchLists(true); renderCfg(); }, patch:() => patchLists(true), sig:String(missingCount())};
 }
-function playersForQuiz(){ return playersArr(); }
+function playersForQuiz(){ return readyArr(); }
 async function startGame(){
   const ps = playersForQuiz();
-  if (ps.length < 3) return toast('Il faut au moins 3 joueurs.');
+  if (ps.length < 3) return toast(playersArr().length >= 3 ? 'Il faut 3 joueurs qui ont répondu aux nouvelles questions.' : 'Il faut au moins 3 joueurs.');
   const c = cfg(), quiz = buildQuiz(ps, activeDefs(c), {seed:Date.now(), rounds:c.rounds, sec:c.sec, votes:c.votes, auto:c.auto});
   if (!quiz.qs.length) return toast('Pas assez de réponses pour fabriquer des questions. Il faut 3 joueurs qui ont répondu aux mêmes questions.');
   S.pend = {};
@@ -1279,7 +1347,7 @@ function viewTvMsg(key, text){
   return {key:'tm:' + key, html:() => '<div class="tvp"><div class="sheet center"><p class="eyebrow">Une seconde…</p><h1 class="h2">' + esc(text) + '</h1></div></div>'};
 }
 function tvPlayerChip(p, fresh){
-  return '<span class="tvpl' + (fresh ? ' pop' : '') + '">' + stamp(p.uid, p.name) + '<span>' + esc(p.name) + '</span></span>';
+  return '<span class="tvpl' + (fresh ? ' pop' : '') + (readyOf(p) ? '' : ' wip') + '">' + stamp(p.uid, p.name) + '<span>' + esc(p.name) + '</span></span>';
 }
 function viewTvLobby(){
   return {key:'tl', html:() =>
@@ -1292,17 +1360,17 @@ function viewTvLobby(){
 function patchTvLobby(){
   const rows = playersArr(), seen = S.tvSeen || (S.tvSeen = new Set()), first = seen.size === 0;
   const pl = $('#tvplist'); if (!pl) return;
-  const sig = rows.map(p => p.uid + ':' + p.name).join('|');
+  const sig = rows.map(p => p.uid + ':' + p.name + ':' + (readyOf(p) ? 1 : 0)).join('|');
   if (pl.dataset.sig !== sig){
     pl.dataset.sig = sig;
     pl.innerHTML = rows.length ? rows.map(p => tvPlayerChip(p, !first && !seen.has(p.uid))).join('') : '<p class="tvwait">Personne pour l\'instant.</p>';
     rows.forEach(p => seen.add(p.uid));
   }
-  const tn = $('#tvn'); if (tn) tn.textContent = rows.length;
+  const nr = rows.filter(readyOf).length, tn = $('#tvn'); if (tn) tn.textContent = nr;
   const w = $('#tvwait');
   if (w && (!S.canWrite || S.err)) { w.textContent = S.err || 'Cet appareil est en lecture seule.'; }
-  else if (w) w.textContent = rows.length < 3 ? 'Il faut au moins 3 joueurs prêts.' : rows.length + ' joueurs prêts. ' + (S.isHost ? 'Appuie sur Espace pour lancer.' : 'La partie peut commencer.');
-  const sb = $('#startbtn'); if (sb) sb.disabled = rows.length < 3;
+  else if (w) w.textContent = nr < 3 ? 'Il faut au moins 3 joueurs prêts.' : nr + ' joueurs prêts. ' + (S.isHost ? 'Appuie sur Espace pour lancer.' : 'La partie peut commencer.');
+  const sb = $('#startbtn'); if (sb) sb.disabled = nr < 3;
 }
 function tvDots(q){
   const names = S.quiz.names, us = Object.keys(names);
@@ -1391,7 +1459,7 @@ function showCtl(){
 /* ---- barre du maître du jeu ---- */
 function hostbarHtml(){
   const ph = phase();
-  if (S.tv && S.isHost && ph === 'collect') return '<button id="startbtn" class="btn pen" data-act="start"' + (playersArr().length < 3 ? ' disabled' : '') + '>Lancer la partie</button>';
+  if (S.tv && S.isHost && ph === 'collect') return '<button id="startbtn" class="btn pen" data-act="start"' + (readyArr().length < 3 ? ' disabled' : '') + '>Lancer la partie</button>';
   if (!S.isHost || !S.quiz || !S.state || S.quiz.gid !== S.state.gid) return '';
   const N = S.quiz.qs.length, stop = '<button class="btn ghost" data-act="stop">' + (S.ui.stopArmed ? 'Sûr ?' : 'Arrêter') + '</button>';
   const lab = '';
@@ -1714,6 +1782,10 @@ function renderDiag(){
 /* ================= démo : faux joueurs ================= */
 const BOTS = ['Léa', 'Tom', 'Inès', 'Karim', 'Mathis', 'Chloé'];
 const TXT = {
+  ile:['un couteau suisse', 'ma guitare', 'un bateau', 'une glacière', 'mon téléphone', 'un paquet de chips'],
+  celeb:['Omar Sy', 'Jean Dujardin', 'ma grand-mère', 'un cuisinier étoilé', 'Mister Bean', 'un acteur de série'],
+  jamais:['regarder Star Wars', 'manger des huîtres', 'monter à cheval', 'prendre l\'avion', 'lire un livre en entier', 'faire du ski'],
+  honte:['tomber devant tout le monde', 'appeler le prof maman', 'confondre deux prénoms', 'rire pendant un enterrement', 'chanter faux en public', 'envoyer le mauvais message'],
   animal:['raton laveur', 'chat de gouttière', 'loup', 'dauphin', 'paresseux', 'pigeon'],
   invisible:['espionner mes voisins', 'rester chez moi', 'entrer dans un concert gratuit', 'faire peur à mon frère', 'rien, je dormirais', 'aller au bureau du patron'],
   excuse:['mon chat était malade', 'il y avait une vache sur la route', 'mon réveil est tombé en panne', 'je pensais que c\'était demain', 'j\'ai changé de tenue cinq fois', 'la file au pain'],
@@ -1726,7 +1798,7 @@ function randomAnswers(bias, i){
   const a = {};
   ALL.forEach(d => {
     if (d.t === 'scale') a[d.id] = clamp(Math.round(3 + Math.random() * 6 + bias), 1, 10);
-    else if (d.t === 'num') a[d.id] = Math.round(Math.random() * Math.min(d.max, {nonlus:300, prep:90, verres:8, ecran:8, onglets:40, snooze:6, pleurs:12, contacts:60}[d.id] || 60));
+    else if (d.t === 'num') a[d.id] = Math.round(Math.random() * Math.min(d.max, {nonlus:300, prep:90, verres:8, ecran:8, onglets:40, snooze:6, pleurs:12, contacts:60, chaussures:25, cafes:6, photos:4000, abonn:6, sommeil:9, amis3h:8}[d.id] || 60));
     else { const L = TXT[d.id] || ['oui', 'non', 'peut-être', 'ça dépend', 'jamais', 'toujours']; a[d.id] = L[(i + Math.floor(Math.random() * 3)) % L.length]; }
   });
   return a;
