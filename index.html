@@ -443,7 +443,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const JOIN_URL = 'https://claude.ai/artifact/Tyudhc6qayKFH6ESLHRVVP';
 /* Mode « site web » (GitHub Pages) : base Firebase Realtime Database, sans compte Claude pour les joueurs.
    Renseigner l'adresse de la base ici (ou l'ajouter à l'adresse de la page avec ?db=...). */
-const WEB_DB = '';
+const WEB_DB = 'https://jeuass-99a2d-default-rtdb.europe-west1.firebasedatabase.app';
 const WEB_ROOM = 'qsm9';
 const dbParam = () => { try { return new URLSearchParams(location.search).get('db') || ''; } catch (e) { return ''; } };
 const joinUrl = () => {
